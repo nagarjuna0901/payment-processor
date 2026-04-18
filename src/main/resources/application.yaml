@@ -1,0 +1,68 @@
+spring:
+  application:
+    name: payment-processor
+  datasource:
+    url: jdbc:postgresql://localhost:5432/paymentdb
+    driver-class-name: org.postgresql.Driver
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:postgres}
+  jpa:
+    database-platform: org.hibernate.dialect.PostgreSQLDialect
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: true
+  # H2 console removed; using Postgres datasource
+  management:
+    endpoints:
+      web:
+        exposure:
+          include: health
+    endpoint:
+      health:
+        show-details: always
+  kafka:
+    consumer:
+      bootstrap-servers: localhost:9092
+      group-id: payment-group
+      # Use ErrorHandlingDeserializer so deserialization errors are surfaced to the error handler
+      key-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      # Delegate the actual deserialization to the JsonDeserializer
+      properties:
+        spring.deserializer.key.delegate.class: org.apache.kafka.common.serialization.StringDeserializer
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JsonDeserializer
+        # Trust only our DTO package for security
+        spring.json.trusted.packages: com.lbg.payment.processor.dto
+        # When headers don't contain type info, default to PaymentEvent
+        spring.json.value.default.type: com.lbg.payment.processor.dto.PaymentEvent
+        spring.json.use.type.headers: false
+
+      # 🔥 Important for batching
+      max-poll-records: 100   # fetch 100 messages at a time
+      enable-auto-commit: false
+      auto-offset-reset: earliest
+
+    listener:
+      type: batch   # enables batch consumption
+      ack-mode: manual
+    producer:
+      bootstrap-servers: localhost:9092
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        spring.json.trusted.packages: "*"
+  sql:
+    init:
+      mode: always
+
+
+
+# Payment processor specific configuration
+payment:
+  processor:
+    concurrency: 3
+    sample-topic: payments-submitted
+    publish-on-startup: false
+
+
+
